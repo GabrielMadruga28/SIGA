@@ -1,100 +1,105 @@
 {% extends "base.html" %}
-{% block title %}Sotrigo | Visualizando — {{ sala['nome'] }}{% endblock %}
+{% from "_icones.html" import icone %}
+{% block title %}SIGA | Visualizando: {{ sala['nome'] }}{% endblock %}
 
 {% block content %}
 <section class="page-heading">
   <div>
-    <p class="eyebrow">VISUALIZAÇÃO AO VIVO</p>
+    <p class="eyebrow">Visualização da sala</p>
     <h1>{{ sala['nome'] }}</h1>
-    <p class="subtitle">Abra "Abrir câmera" dessa mesma sala no celular — o que ele vê aparece aqui.</p>
+    <p class="subtitle">Abra "Abrir câmera" desta mesma sala no celular: o que ele vê aparece aqui, com o resultado
+      do reconhecimento desenhado sobre o rosto.</p>
   </div>
-  <a href="{{ url_for('salas') }}" class="nav-link" style="color:var(--sotrigo-green);">← Voltar pra Salas</a>
+  <a href="{{ url_for('salas') }}" class="back-link">{{ icone('voltar') }} Voltar para Salas</a>
 </section>
 
-<section class="card" id="painel-visualizacao"
-         data-sala-id="{{ sala['id'] }}"
-         data-url-quadro="{{ url_for('sala_ultimo_quadro', sala_id=sala['id']) }}"
-         data-url-status="{{ url_for('sala_status_ao_vivo', sala_id=sala['id']) }}"
-         style="max-width:760px;margin-left:auto;margin-right:auto;">
-  <div id="aviso-sem-sinal" class="status-panel" style="margin-bottom:16px;display:none;">
-    <div class="big-status-icon">◎</div>
+<section class="card card-medio" id="painel-visualizacao"
+         data-url-fluxo="{{ url_for('sala_fluxo', sala_id=sala['id']) }}"
+         data-url-eventos="{{ url_for('sala_eventos', sala_id=sala['id']) }}">
+  <div id="aviso-sem-sinal" class="status-panel aviso mb oculto">
+    <div class="big-status-icon">{{ icone('camera') }}</div>
     <div>
       <strong>Esperando o celular…</strong>
-      <p>Abra a página "Abrir câmera" dessa sala no celular pra começar a transmitir.</p>
+      <p>Abra a página "Abrir câmera" desta sala no celular para começar a transmitir.</p>
     </div>
   </div>
 
-  <div style="position:relative;border-radius:12px;overflow:hidden;background:#000;min-height:200px;">
-    <img id="quadro-ao-vivo" src="{{ url_for('sala_ultimo_quadro', sala_id=sala['id']) }}"
-         style="width:100%;display:block;" alt="Câmera ao vivo">
-    <div style="position:absolute;top:10px;left:10px;display:flex;align-items:center;gap:6px;
-                background:rgba(0,0,0,0.55);padding:5px 10px;border-radius:999px;">
-      <span id="pulso-ao-vivo" style="width:8px;height:8px;border-radius:50%;background:#c63f3f;"></span>
-      <span style="color:#fff;font-size:0.72rem;font-weight:700;letter-spacing:0.05em;">AO VIVO</span>
-    </div>
+  <div class="video-frame">
+    {# fluxo MJPEG: uma conexão só, por onde o servidor manda um quadro atrás do outro #}
+    <img id="quadro-ao-vivo" alt="Imagem da câmera da sala com o resultado do reconhecimento">
+    <div class="live-tag"><span id="pulso-ao-vivo" class="live-dot sem-sinal"></span> <span id="texto-sinal">SEM SINAL</span></div>
   </div>
 
-  <div id="status-reconhecimento" class="status-panel" style="margin-top:16px;">
-    <div class="big-status-icon">◎</div>
+  <div id="status-reconhecimento" class="status-panel mt" role="status" aria-live="polite">
+    <div class="big-status-icon">{{ icone('rosto') }}</div>
     <div>
       <strong>Nenhuma leitura ainda</strong>
-      <p>Assim que o celular reconhecer um rosto, aparece aqui.</p>
+      <p>Assim que o celular enviar um rosto, o resultado aparece aqui.</p>
     </div>
   </div>
+  <p id="medidas" class="medidas-ao-vivo mt">Sem medidas ainda.</p>
 </section>
+{% endblock %}
 
+{% block scripts %}
 <script>
 const painel = document.getElementById('painel-visualizacao');
-const SALA_ID = painel.dataset.salaId;
-const URL_QUADRO = painel.dataset.urlQuadro;
-const URL_STATUS = painel.dataset.urlStatus;
+const URL_FLUXO = painel.dataset.urlFluxo;
+const URL_EVENTOS = painel.dataset.urlEventos;
 const img = document.getElementById('quadro-ao-vivo');
 const avisoSemSinal = document.getElementById('aviso-sem-sinal');
 const statusBox = document.getElementById('status-reconhecimento');
 const pulso = document.getElementById('pulso-ao-vivo');
+const textoSinal = document.getElementById('texto-sinal');
+const medidas = document.getElementById('medidas');
 
-function atualizarQuadro() {
-  img.src = URL_QUADRO + '?t=' + Date.now();
+// o servidor encerra cada fluxo depois de 10 min; o navegador reconecta antes
+function conectarFluxo() { img.src = URL_FLUXO + '?t=' + Date.now(); }
+img.addEventListener('error', () => setTimeout(conectarFluxo, 1500));
+setInterval(conectarFluxo, 9.5 * 60 * 1000);
+conectarFluxo();
+
+function definirStatus(tipo, icone, titulo, texto) {
+  statusBox.className = 'status-panel mt' + (tipo ? ' ' + tipo : '');
+  statusBox.querySelector('.big-status-icon').textContent = icone;
+  statusBox.querySelector('strong').textContent = titulo;
+  statusBox.querySelector('p').textContent = texto;
 }
 
-function atualizarStatus() {
-  fetch(URL_STATUS)
-    .then(r => r.json())
-    .then(dados => {
-      avisoSemSinal.style.display = dados.tem_sinal ? 'none' : 'flex';
-      pulso.style.opacity = dados.tem_sinal ? '1' : '0.25';
+function numero(v, casas) { return v.toFixed(casas).replace('.', ','); }
 
-      const resultado = dados.resultado;
-      if (!resultado) return;
+function mostrarEstado(dados) {
+  avisoSemSinal.classList.toggle('oculto', dados.tem_sinal);
+  pulso.classList.toggle('sem-sinal', !dados.tem_sinal);
+  pulso.classList.toggle('com-sinal', dados.tem_sinal);
+  textoSinal.textContent = dados.tem_sinal ? 'RECEBENDO' : 'SEM SINAL';
 
-      const icone = statusBox.querySelector('.big-status-icon');
-      const titulo = statusBox.querySelector('strong');
-      const texto = statusBox.querySelector('p');
+  const d = dados.desempenho || {};
+  if (dados.tem_sinal && d.quadros_por_segundo) {
+    medidas.textContent = numero(d.quadros_por_segundo, 1) + ' quadros analisados/s · análise no servidor: ' +
+      numero(d.processamento_ms_mediana, 0) + ' ms' +
+      (d.ida_volta_ms_mediana ? ' · quadro até resultado (medido no celular): ' + numero(d.ida_volta_ms_mediana, 0) + ' ms' : '') +
+      ' (medianas dos últimos 10 s)';
+  } else if (!dados.tem_sinal) {
+    medidas.textContent = 'Sem medidas: nenhum quadro recebido nos últimos segundos.';
+  }
 
-      if (resultado.status === 'sem_rosto') {
-        icone.style.background = 'var(--sotrigo-green)';
-        titulo.textContent = 'Nenhum rosto no quadro';
-        texto.textContent = 'Última verificação às ' + resultado.quando;
-      } else if (resultado.permitido) {
-        icone.style.background = 'var(--success)';
-        icone.textContent = '✓';
-        titulo.textContent = 'Autorizado: ' + resultado.nome;
-        texto.textContent = 'Última verificação às ' + resultado.quando;
-        statusBox.style.background = 'var(--success-bg)';
-      } else {
-        icone.style.background = 'var(--danger)';
-        icone.textContent = '⚠';
-        titulo.textContent = 'ALERTA: ' + resultado.nome + ' sem permissão';
-        texto.textContent = 'Última verificação às ' + resultado.quando;
-        statusBox.style.background = 'var(--danger-bg)';
-      }
-    })
-    .catch(() => {});
+  const r = dados.resultado;
+  if (!r) return;
+  const quando = 'Última verificação às ' + r.quando;
+  if (r.status === 'sem_rosto') {
+    definirStatus('', '◎', 'Nenhum rosto no quadro', quando);
+  } else if (r.permitido) {
+    definirStatus('sucesso', '✓', 'Autorizado: ' + r.nome, quando);
+  } else {
+    definirStatus('erro', '!', 'ALERTA: ' + r.nome + ' sem permissão', quando);
+  }
 }
 
-setInterval(atualizarQuadro, 1200);
-setInterval(atualizarStatus, 1500);
-atualizarQuadro();
-atualizarStatus();
+// Server-Sent Events: o servidor avisa assim que o resultado muda.
+// Se a conexão cair, o EventSource reconecta sozinho.
+const eventos = new EventSource(URL_EVENTOS);
+eventos.onmessage = (e) => mostrarEstado(JSON.parse(e.data));
+eventos.onerror = () => { pulso.classList.add('sem-sinal'); textoSinal.textContent = 'RECONECTANDO'; };
 </script>
 {% endblock %}

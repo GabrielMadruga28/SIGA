@@ -1,5 +1,19 @@
-flask
-opencv-contrib-python
-numpy
-fpdf2
-pyopenssl
+# Dependências do SIGA (versões fixas para o resultado ser reproduzível).
+# Instalar:  py -m pip install -r requirements.txt
+Flask==3.1.3
+Flask-WTF==1.3.0
+Werkzeug==3.1.9
+# versão "headless" (sem interface gráfica): funciona no Windows e no servidor
+# e inclui o módulo cv2.face, onde está o LBPH
+opencv-contrib-python-headless==5.1.0.95
+numpy==2.5.5
+fpdf2==2.9.0
+# HTTPS local (certificado autoassinado ao rodar py app.py)
+pyOpenSSL==26.5.1
+# modelo supervisionado
+scikit-learn==1.9.1
+pandas==3.1.2
+matplotlib==3.11.2
+joblib==1.6.0
+# servidor de produção (não funciona no Windows; só é instalado no Linux do deploy)
+gunicorn==27.0.1; sys_platform != "win32"

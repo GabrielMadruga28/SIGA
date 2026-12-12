@@ -1,73 +1,83 @@
-{% extends "base.html" %} {% block title %}Sotrigo | Usuários Autorizados{%
-endblock %} {% block content %}
+{% extends "base.html" %}
+{% from "_icones.html" import icone %}
+{% block title %}SIGA | Usuários Autorizados{% endblock %}
+
+{% block content %}
 <section class="page-heading">
   <div>
-    <p class="eyebrow">CADASTRO E PERMISSÕES</p>
+    <p class="eyebrow">Cadastro e permissões</p>
     <h1>Usuários Autorizados</h1>
     <p class="subtitle">Gerencie quem pode utilizar a catraca.</p>
   </div>
-  <div class="system-status">
-    <span class="status-dot"></span> Sistema online
-  </div>
+  <div class="system-status"><span class="status-dot"></span> Sistema online</div>
 </section>
 
 <section class="card">
   <div class="card-heading">
     <div>
-      <p class="eyebrow">NOVO CADASTRO</p>
+      <p class="eyebrow">Novo cadastro</p>
       <h2>Adicionar usuário</h2>
     </div>
   </div>
   <form action="{{ url_for('cadastrar') }}" method="post" class="user-form" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="field">
       <label for="nome">Nome completo</label>
-      <input
-        id="nome"
-        type="text"
-        name="nome"
-        placeholder="Ex.: João da Silva"
-        required
-      />
+      <input id="nome" type="text" name="nome" placeholder="Ex.: João da Silva" required>
     </div>
     <div class="field">
       <label for="codigo">Código do cartão</label>
-      <input
-        id="codigo"
-        type="text"
-        name="codigo"
-        placeholder="Ex.: 1234"
-        required
-      />
+      <input id="codigo" type="text" name="codigo" placeholder="Ex.: 1234" required>
     </div>
     <div class="field">
       <label for="hora_inicio">Horário permitido (opcional)</label>
-      <div style="display:flex;gap:6px;align-items:center;">
-        <input id="hora_inicio" type="time" name="hora_inicio" style="width:auto;">
-        <span style="color:var(--muted);">até</span>
-        <input id="hora_fim" type="time" name="hora_fim" style="width:auto;">
+      <div class="hora-grupo">
+        <input id="hora_inicio" type="time" name="hora_inicio" aria-label="Início do horário permitido">
+        <span>até</span>
+        <input id="hora_fim" type="time" name="hora_fim" aria-label="Fim do horário permitido">
       </div>
     </div>
     <div class="field">
-      <label for="fotos">Fotos do rosto (opcional)</label>
-      <input id="fotos" type="file" name="fotos" accept="image/*" multiple />
+      <label for="fotos">Fotos do rosto (2 a 5)</label>
+      <input id="fotos" type="file" name="fotos" accept="image/*" multiple>
     </div>
-    <button type="submit" class="btn-primary">Cadastrar usuário</button>
+    <div class="consentimento-box">
+      <input id="consentimento" type="checkbox" name="consentimento" value="sim" required>
+      <label for="consentimento">
+        A pessoa leu a <a href="{{ url_for('privacidade') }}" target="_blank" rel="noopener">Política de Privacidade</a>
+        (versão {{ politica_versao }}) e consentiu com o uso do rosto para o controle de acesso.
+      </label>
+    </div>
+    <div class="form-acao">
+      <button type="submit" class="btn-primary">{{ icone('mais') }} Cadastrar usuário</button>
+    </div>
   </form>
+  {% if hospedado %}
+  <div class="status-panel aviso mt">
+    <div class="big-status-icon">{{ icone('alerta') }}</div>
+    <div>
+      <strong>Hospedagem gratuita: disco temporário</strong>
+      <p>Neste ambiente os dados e as fotos podem sumir a cada reinício do servidor. Por privacidade, só cadastre
+        pessoas reais aqui se elas estiverem cientes disso. Os testes com pessoas reais devem ser feitos de
+        preferência na versão local do SIGA.</p>
+    </div>
+  </div>
+  {% endif %}
   <p class="form-help">
-    As fotos são usadas para o reconhecimento facial na catraca. Envie de <strong>2 a 5 fotos</strong>
-    nítidas, de frente, em ângulos/iluminação um pouco diferentes — quanto mais fotos, mais confiável
-    fica o reconhecimento (com só 1 foto, o sistema pode confundir com outra pessoa).
-    Deixe o horário em branco se a pessoa puder acessar a qualquer hora.
+    Sem a caixa de consentimento marcada, nada é cadastrado. A data, a hora e a versão da política ficam
+    registradas. Envie de <strong>2 a 5 fotos</strong> nítidas, de frente, com iluminação um pouco diferente
+    entre elas. Fotos sem rosto detectável são recusadas. Deixe o horário em branco se a pessoa puder acessar
+    a qualquer hora.
   </p>
 </section>
 
 <section class="card table-card">
   <div class="card-heading">
     <div>
-      <p class="eyebrow">BASE DE USUÁRIOS</p>
+      <p class="eyebrow">Base de usuários</p>
       <h2>Usuários cadastrados</h2>
     </div>
-    <span class="table-count">{{ usuarios|length }} usuários</span>
+    <span class="table-count">{{ usuarios|length }} usuário{{ 's' if usuarios|length != 1 }}</span>
   </div>
 
   {% if usuarios %}
@@ -79,6 +89,7 @@ endblock %} {% block content %}
           <th>Nome</th>
           <th>Código</th>
           <th>Horário permitido</th>
+          <th>Consentimento</th>
           <th>Status</th>
           <th>Ações</th>
         </tr>
@@ -88,14 +99,13 @@ endblock %} {% block content %}
         <tr>
           <td>
             {% if u['tem_foto'] %}
-              <div style="display:flex;align-items:center;gap:6px;">
-                <img src="{{ url_for('static', filename='rostos/' ~ u['id'] ~ '/1.jpg') }}"
-                     alt="Foto de {{ u['nome'] }}"
-                     style="width:38px;height:38px;border-radius:8px;object-fit:cover;">
-                <span class="code-chip" title="fotos cadastradas para reconhecimento">
-                  {{ u['qtd_fotos'] }} foto{{ 's' if u['qtd_fotos'] != 1 }}
-                  {% if u['qtd_fotos'] == 1 %} ⚠{% endif %}
-                </span>
+              <div class="foto-cell">
+                <img class="thumb" src="{{ url_for('miniatura_usuario', usuario_id=u['id']) }}" alt="Foto de {{ u['nome'] }}">
+                {% if u['qtd_fotos'] == 1 %}
+                <span class="result-badge alerta" title="Com uma foto só o reconhecimento pode confundir pessoas">1 foto</span>
+                {% else %}
+                <span class="code-chip" title="fotos cadastradas para reconhecimento">{{ u['qtd_fotos'] }} fotos</span>
+                {% endif %}
               </div>
             {% else %}
               <span class="code-chip">sem foto</span>
@@ -104,50 +114,62 @@ endblock %} {% block content %}
           <td class="name-cell">{{ u['nome'] }}</td>
           <td><span class="code-chip">{{ u['codigo'] }}</span></td>
           <td>
-            <form action="{{ url_for('atualizar_horario', usuario_id=u['id']) }}" method="post"
-                  style="display:flex;gap:4px;align-items:center;">
-              <input type="time" name="hora_inicio" value="{{ u['hora_inicio'] or '' }}"
-                     style="width:auto;min-height:32px;padding:0 6px;font-size:0.75rem;">
-              <span style="color:var(--muted);font-size:0.7rem;">–</span>
-              <input type="time" name="hora_fim" value="{{ u['hora_fim'] or '' }}"
-                     style="width:auto;min-height:32px;padding:0 6px;font-size:0.75rem;">
-              <button type="submit" class="btn-secondary" style="min-height:32px;padding:0 8px;font-size:0.7rem;" title="Salvar horário">✓</button>
+            <form action="{{ url_for('atualizar_horario', usuario_id=u['id']) }}" method="post" class="hora-grupo compacto">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="time" name="hora_inicio" value="{{ u['hora_inicio'] or '' }}" aria-label="Início do horário de {{ u['nome'] }}">
+              <span>–</span>
+              <input type="time" name="hora_fim" value="{{ u['hora_fim'] or '' }}" aria-label="Fim do horário de {{ u['nome'] }}">
+              <button type="submit" class="btn-secondary btn-sm" title="Salvar horário" aria-label="Salvar horário">{{ icone('check') }}</button>
             </form>
           </td>
           <td>
-            {% if u['ativo'] %}
-            <span class="result-badge liberado"><span>✓</span> Ativo</span>
+            <div class="consentimento-cell">
+            {% if u['consentimento_em'] %}
+              <span class="result-badge liberado" title="Versão da política: {{ u['politica_versao'] }}">{{ icone('check') }} Ativo</span>
+              <small>desde {{ u['consentimento_em'] }}</small>
+              <form action="{{ url_for('revogar_consentimento', usuario_id=u['id']) }}" method="post"
+                    onsubmit='return confirm({{ ("Revogar o consentimento de " ~ u["nome"] ~ "? As fotos e os dados biométricos serão apagados. O acesso por código continua.")|tojson }});'>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn-danger btn-sm">Revogar</button>
+              </form>
             {% else %}
-            <span class="result-badge negado"><span>×</span> Inativo</span>
+              <span class="result-badge alerta">{{ 'Revogado' if u['consentimento_revogado_em'] else 'Não registrado' }}</span>
+              {% if u['consentimento_revogado_em'] %}<small>em {{ u['consentimento_revogado_em'] }}</small>{% endif %}
+              <form action="{{ url_for('registrar_consentimento', usuario_id=u['id']) }}" method="post" class="form-consentimento-linha">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="checkbox" name="consentimento" value="sim" id="cons-{{ u['id'] }}" required>
+                <label for="cons-{{ u['id'] }}">consentiu</label>
+                <button type="submit" class="btn-secondary btn-sm">Registrar</button>
+              </form>
+            {% endif %}
+            </div>
+          </td>
+          <td>
+            {% if u['ativo'] %}
+            <span class="result-badge liberado">{{ icone('check') }} Ativo</span>
+            {% else %}
+            <span class="result-badge negado">{{ icone('x') }} Inativo</span>
             {% endif %}
           </td>
           <td>
             <div class="actions">
-              <form
-                action="{{ url_for('adicionar_foto', usuario_id=u['id']) }}"
-                method="post"
-                enctype="multipart/form-data"
-              >
-                <label class="btn-secondary" style="cursor:pointer;display:inline-block;">
-                  + Foto
-                  <input type="file" name="fotos" accept="image/*" multiple
-                         style="display:none" onchange="this.form.submit()">
+              {% if u['consentimento_em'] %}
+              <form action="{{ url_for('adicionar_foto', usuario_id=u['id']) }}" method="post" enctype="multipart/form-data">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <label class="btn-secondary btn-sm botao-arquivo">
+                  {{ icone('camera') }} Foto
+                  <input type="file" name="fotos" accept="image/*" multiple onchange="this.form.submit()">
                 </label>
               </form>
-              <form
-                action="{{ url_for('toggle_usuario', usuario_id=u['id']) }}"
-                method="post"
-              >
-                <button type="submit" class="btn-secondary">
-                  {{ 'Desativar' if u['ativo'] else 'Ativar' }}
-                </button>
+              {% endif %}
+              <form action="{{ url_for('toggle_usuario', usuario_id=u['id']) }}" method="post">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn-secondary btn-sm">{{ 'Desativar' if u['ativo'] else 'Ativar' }}</button>
               </form>
-              <form
-                action="{{ url_for('excluir_usuario', usuario_id=u['id']) }}"
-                method="post"
-                onsubmit="return confirm('Excluir este usuário?');"
-              >
-                <button type="submit" class="btn-danger">Excluir</button>
+              <form action="{{ url_for('excluir_usuario', usuario_id=u['id']) }}" method="post"
+                    onsubmit='return confirm({{ ("Excluir " ~ u["nome"] ~ "? As fotos serão apagadas e o histórico será anonimizado. Não dá para desfazer.")|tojson }});'>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn-danger btn-sm">{{ icone('lixo') }} Excluir</button>
               </form>
             </div>
           </td>
@@ -158,7 +180,7 @@ endblock %} {% block content %}
   </div>
   {% else %}
   <div class="empty-state">
-    <div>♙</div>
+    {{ icone('usuarios') }}
     <strong>Nenhum usuário cadastrado</strong>
     <span>Cadastre o primeiro usuário acima.</span>
   </div>

@@ -1,60 +1,93 @@
-<!DOCTYPE html>
+{% from "_icones.html" import icone %}<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#055a39">
-  <title>{% block title %}Sotrigo | Controle de Acesso{% endblock %}</title>
+  <meta name="theme-color" content="#0F172A">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>{% block title %}SIGA | Controle de Acesso{% endblock %}</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
-      <a class="brand" href="{{ url_for('index') }}" aria-label="Sotrigo - início">
-        <img src="{{ url_for('static', filename='logo-sotrigo.jpg') }}" alt="Sotrigo Alimentos">
+      <a class="brand" href="{{ url_for('index') }}" aria-label="SIGA - início">
+        <img src="{{ url_for('static', filename='favicon.svg') }}" alt="">
         <div class="brand-text">
-          <strong>SOTRIGO</strong>
-          <span>Controle de Acesso</span>
+          <strong>SIGA</strong>
+          <span>Sistema Integrado de Gestão de Acesso</span>
         </div>
       </a>
 
       <nav class="nav" aria-label="Navegação principal">
         <a class="nav-link {% if request.endpoint == 'index' %}active{% endif %}" href="{{ url_for('index') }}">
-          <span>⌂</span> Painel
+          {{ icone('painel') }} Painel
         </a>
         <a class="nav-link {% if request.endpoint == 'usuarios' %}active{% endif %}" href="{{ url_for('usuarios') }}">
-          <span>♙</span> Usuários
+          {{ icone('usuarios') }} Usuários
         </a>
-        <a class="nav-link {% if request.endpoint in ['salas', 'sala_permissoes', 'sala_monitorar'] %}active{% endif %}" href="{{ url_for('salas') }}">
-          <span>▣</span> Salas
+        <a class="nav-link {% if request.endpoint in ['salas', 'sala_permissoes', 'sala_monitorar', 'sala_visualizar'] %}active{% endif %}" href="{{ url_for('salas') }}">
+          {{ icone('salas') }} Salas
         </a>
-        <a class="nav-link {% if request.endpoint == 'alertas' %}active{% endif %}" href="{{ url_for('alertas') }}" id="nav-alertas">
-          <span>⚠</span> Alertas
-          <span id="badge-alertas" style="display:none;background:var(--danger);color:#fff;border-radius:999px;padding:1px 7px;font-size:0.7rem;margin-left:4px;"></span>
+        <a class="nav-link {% if request.endpoint == 'alertas' %}active{% endif %}" href="{{ url_for('alertas') }}">
+          {{ icone('alertas') }} Alertas
+          <span id="badge-alertas" class="badge-nav oculto" aria-label="alertas não vistos"></span>
         </a>
+        {% if tem_pagina_modelo %}
+        <a class="nav-link {% if request.endpoint == 'avaliacao' %}active{% endif %}" href="{{ url_for('avaliacao') }}">
+          {{ icone('rosto') }} Avaliação
+        </a>
+        <a class="nav-link {% if request.endpoint == 'modelo' %}active{% endif %}" href="{{ url_for('modelo') }}">
+          {{ icone('modelo') }} Modelo
+        </a>
+        {% endif %}
         {% if session.get('admin_logado') %}
+        <span class="nav-sep" aria-hidden="true"></span>
+        <a class="nav-link {% if request.endpoint == 'trocar_senha' %}active{% endif %}" href="{{ url_for('trocar_senha') }}" title="Trocar senha">
+          {{ icone('chave') }} {{ session.get('admin_usuario', 'admin') }}
+        </a>
         <a class="nav-link" href="{{ url_for('logout') }}" title="Sair">
-          <span>⏻</span> {{ session.get('admin_usuario', 'Sair') }}
+          {{ icone('sair') }} Sair
         </a>
         {% endif %}
       </nav>
     </div>
   </header>
+  {% if hospedado %}
+  <div class="demo-banner" role="note">Ambiente hospedado gratuito: o disco é temporário e os dados e fotos podem sumir a cada reinício. Testes com pessoas reais devem ser feitos preferencialmente na versão local.</div>
+  {% endif %}
 
   <main class="container">
+    {% with mensagens = get_flashed_messages(with_categories=true) %}
+      {% if mensagens %}
+      <div class="mensagens" role="status">
+        {% for categoria, texto in mensagens %}
+        <div class="mensagem {{ categoria }}">
+          {% if categoria == 'sucesso' %}{{ icone('check') }}{% elif categoria == 'erro' %}{{ icone('x') }}{% else %}{{ icone('info') }}{% endif %}
+          <span>{{ texto }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    {% endwith %}
     {% block content %}{% endblock %}
   </main>
 
   <footer class="footer">
-    <span>Sotrigo Alimentos</span>
-    <span>•</span>
-    <span>Sistema de Controle de Acesso</span>
-    <span>•</span>
+    <span>SIGA</span>
+    <span aria-hidden="true">•</span>
+    <span>Sistema Integrado de Gestão de Acesso</span>
+    <span aria-hidden="true">•</span>
     <a href="{{ url_for('privacidade') }}">Privacidade e LGPD</a>
-    <span>•</span>
+    <span aria-hidden="true">•</span>
     <a href="{{ url_for('licenca') }}">Licença e Autores</a>
   </footer>
 
+  <script>
+    // token CSRF para as chamadas fetch() feitas pelo JavaScript das páginas
+    window.SIGA_CSRF = document.querySelector('meta[name="csrf-token"]').content;
+  </script>
   {% if session.get('admin_logado') %}
   <script>
     function atualizarBadgeAlertas() {
@@ -65,9 +98,9 @@
           if (!badge) return;
           if (dados.contagem > 0) {
             badge.textContent = dados.contagem;
-            badge.style.display = 'inline-block';
+            badge.classList.remove('oculto');
           } else {
-            badge.style.display = 'none';
+            badge.classList.add('oculto');
           }
         })
         .catch(() => {});
@@ -76,5 +109,6 @@
     setInterval(atualizarBadgeAlertas, 10000);
   </script>
   {% endif %}
+  {% block scripts %}{% endblock %}
 </body>
 </html>

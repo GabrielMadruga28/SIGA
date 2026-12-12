@@ -1,0 +1,287 @@
+{% extends "base.html" %}
+{% from "_icones.html" import icone %}
+{% block title %}SIGA | Modelo supervisionado{% endblock %}
+
+{% macro pct(v) -%}{{ '-' if v is none else ('%.1f%%'|format(100 * v)) }}{%- endmacro %}
+{% macro num(v) -%}{{ '-' if v is none else ('%.3f'|format(v)) }}{%- endmacro %}
+
+{% block content %}
+<section class="page-heading">
+  <div>
+    <p class="eyebrow">Aprendizado de máquina supervisionado</p>
+    <h1>Modelo de verificação</h1>
+    <p class="subtitle">Decide se o usuário mais parecido encontrado pelo LBPH é mesmo a pessoa da foto, olhando
+      várias características da tentativa em vez de só o limiar fixo de distância {{ limiar }}.</p>
+  </div>
+  <a href="{{ url_for('avaliacao') }}" class="back-link">{{ icone('rosto') }} Coletar avaliações</a>
+</section>
+
+<section class="grid-2">
+  <article class="card">
+    <div class="card-heading">
+      <div>
+        <p class="eyebrow">Dados reais disponíveis</p>
+        <h2>{{ situacao.total }} tentativa{{ 's' if situacao.total != 1 }} avaliada{{ 's' if situacao.total != 1 }}</h2>
+      </div>
+    </div>
+    <div class="info-list">
+      <div><span>Pessoa certa</span><strong>{{ situacao.positivos }}</strong></div>
+      <div><span>Outra pessoa</span><strong>{{ situacao.negativos }}</strong></div>
+      <div><span>Mínimo para treinar</span><strong>{{ situacao.min_treino }} de cada</strong></div>
+      <div><span>Mínimo para resultado confiável</span><strong>{{ situacao.min_confiavel }} de cada</strong></div>
+    </div>
+    {% if situacao.total == 0 %}
+      <p class="subtitle mt">Ainda sem dados reais coletados. Use a tela Avaliação para registrar tentativas.</p>
+    {% elif not situacao.pode_treinar %}
+      <p class="subtitle mt">Ainda faltam {{ situacao.faltam_positivos_treino }} tentativa(s) da pessoa certa e
+        {{ situacao.faltam_negativos_treino }} de outra pessoa para poder treinar.</p>
+    {% endif %}
+    <form action="{{ url_for('modelo_treinar') }}" method="post" class="mt">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn-primary" {% if not situacao.pode_treinar %}disabled title="Dados insuficientes"{% endif %}>
+        {{ icone('modelo') }} Treinar modelo com os dados atuais
+      </button>
+    </form>
+  </article>
+
+  <article class="card">
+    <div class="card-heading">
+      <div>
+        <p class="eyebrow">Decisão de acesso</p>
+        <h2>{{ 'Usando o modelo treinado' if usar_modelo else 'Usando o limiar fixo de ' ~ limiar }}</h2>
+      </div>
+    </div>
+    {% if pacote %}
+      <div class="info-list">
+        <div><span>Modelo salvo</span><strong>{{ pacote.modelo_nome }}</strong></div>
+        <div><span>Treinado em</span><strong>{{ pacote.treinado_em.replace('T', ' ') }}</strong></div>
+        <div><span>Tentativas usadas</span><strong>{{ pacote.n_total }}</strong></div>
+        <div><span>Limiar de probabilidade</span><strong>{{ '%.2f'|format(pacote.limiar) }}</strong></div>
+      </div>
+      {% if not pacote.confiavel %}
+      <div class="status-panel aviso mt">
+        <div class="big-status-icon">{{ icone('alerta') }}</div>
+        <div><strong>Resultado preliminar</strong><p>Este modelo foi treinado com menos de {{ situacao.min_confiavel }} tentativas em alguma classe. Os números não são conclusivos.</p></div>
+      </div>
+      {% endif %}
+      <form action="{{ url_for('modelo_usar') }}" method="post" class="mt">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="usar" value="{{ '0' if usar_modelo else '1' }}">
+        <button type="submit" class="{{ 'btn-secondary' if usar_modelo else 'btn-primary' }}">
+          {{ 'Voltar a usar o limiar fixo' if usar_modelo else 'Usar modelo treinado na decisão de acesso' }}
+        </button>
+      </form>
+      <p class="form-help">Por padrão a catraca e as salas decidem pelo limiar fixo. O modelo só passa a decidir depois que você ativar esta opção.</p>
+    {% else %}
+      <div class="empty-state">
+        {{ icone('modelo') }}
+        <strong>Nenhum modelo treinado neste servidor</strong>
+        <span>Enquanto isso, a decisão usa o limiar fixo de {{ limiar }} (fallback).</span>
+      </div>
+    {% endif %}
+  </article>
+</section>
+
+<section class="card">
+  <div class="card-heading">
+    <div>
+      <p class="eyebrow">Por que olhar a falsa aceitação primeiro</p>
+      <h2>Os dois erros não custam o mesmo</h2>
+    </div>
+  </div>
+  <p class="subtitle">
+    Uma <strong>falsa aceitação</strong> libera alguém que não deveria entrar: é a falha que o controle de acesso
+    existe para impedir, e pode expor pessoas, equipamentos e dados. Uma <strong>falsa rejeição</strong> barra quem
+    tinha direito: incomoda, mas se resolve com o código ou com a conferência de um funcionário. Por isso o limiar
+    de probabilidade do modelo é escolhido minimizando {{ '%g'|format(custo_fp) }} × falsas aceitações + 1 × falsas
+    rejeições. Esse peso {{ '%g'|format(custo_fp) }} é uma escolha de projeto, não um valor medido.
+  </p>
+</section>
+
+{% if metricas %}
+  {% set esc = metricas.modelos[metricas.modelo_escolhido] %}
+  {% set lp = metricas.limiar_probabilidade %}
+  {% if metricas.aviso_confiabilidade %}
+  <div class="status-panel aviso mb">
+    <div class="big-status-icon">{{ icone('alerta') }}</div>
+    <div><strong>Poucos dados: resultado não conclusivo</strong><p>{{ metricas.aviso_confiabilidade }}</p></div>
+  </div>
+  {% endif %}
+  {% if not pacote %}
+  <div class="status-panel aviso mb">
+    <div class="big-status-icon">{{ icone('info') }}</div>
+    <div><strong>Métricas do último treino local</strong><p>O arquivo do modelo não está neste servidor (ele não vai para o Git). As métricas abaixo vêm do último treino registrado em ml/resultados.</p></div>
+  </div>
+  {% endif %}
+
+  <section class="card table-card">
+    <div class="card-heading">
+      <div>
+        <p class="eyebrow">Último treino: {{ metricas.gerado_em.replace('T', ' ') }}</p>
+        <h2>Comparação com a linha de base e com o limiar fixo</h2>
+      </div>
+      <span class="table-count">treino {{ metricas.divisao.treino }} · teste {{ metricas.divisao.teste }} · {{ metricas.divisao.dobras_cv }} dobras</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Método</th><th class="num">CV F1 macro</th><th class="num">Teste F1 macro</th><th class="num">Falsa aceitação</th><th class="num">Falsa rejeição</th><th class="num">AUC</th></tr></thead>
+        <tbody>
+          {% for nome, m in metricas.modelos.items() %}
+          <tr class="{{ 'linha-destaque' if nome == metricas.modelo_escolhido }}">
+            <td>{{ nome }}{% if nome == metricas.modelo_escolhido %} (escolhido){% endif %}</td>
+            <td class="num">{{ num(m.cv_f1_macro_media) }} ± {{ num(m.cv_f1_macro_desvio) }}</td>
+            <td class="num">{{ num(m.teste.f1_macro) }}</td>
+            <td class="num">{{ pct(m.teste.taxa_falsa_aceitacao) }}</td>
+            <td class="num">{{ pct(m.teste.taxa_falsa_rejeicao) }}</td>
+            <td class="num">{{ num(m.teste.roc_auc) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="form-help">
+      O escolhido é o de maior F1 macro na validação cruzada do treino; o teste não participa da escolha. Na tabela,
+      os modelos usam o limiar de probabilidade 0,5. Com o limiar ajustado ({{ '%.2f'|format(lp.limiar) }}), o
+      {{ metricas.modelo_escolhido }} teve no teste falsa aceitação de {{ pct(lp.teste.taxa_falsa_aceitacao) }}
+      ({{ lp.teste.fp }} casos), falsa rejeição de {{ pct(lp.teste.taxa_falsa_rejeicao) }} ({{ lp.teste.fn }} casos),
+      precisão {{ num(lp.teste.precisao) }}, recall {{ num(lp.teste.recall) }} e F1 {{ num(lp.teste.f1) }}.
+    </p>
+  </section>
+
+  <section class="grid-2">
+    {% for chave, legenda in [('comparacao', 'F1 macro de cada método na validação cruzada'), ('matriz', 'Matriz de confusão do modelo escolhido no teste'), ('roc', 'Curva ROC do modelo escolhido no teste'), ('importancia', 'Importância das características por permutação'), ('far_frr', 'Falsa aceitação e falsa rejeição do LBPH por limiar'), ('distancias', 'Menor distância LBPH: pessoa certa x outra pessoa')] %}
+      {% if metricas.figuras.get(chave) %}
+      <figure class="card">
+        <img class="figura" src="{{ url_for('modelo_figura', nome=metricas.figuras[chave]) }}" alt="{{ legenda }}">
+        <figcaption class="figura-legenda">{{ legenda }}</figcaption>
+      </figure>
+      {% endif %}
+    {% endfor %}
+  </section>
+
+  {% if metricas.lbph_por_limiar %}
+  {% set lb = metricas.lbph_por_limiar %}
+  <section class="card">
+    <h2>LBPH com o limiar atual ({{ limiar }})</h2>
+    <p class="subtitle">Em todas as {{ lb.n_pessoa_certa + lb.n_outra_pessoa }} tentativas: falsa aceitação de
+      {{ pct(lb.no_limiar_atual.far) }} e falsa rejeição de {{ pct(lb.no_limiar_atual.frr) }}. A taxa de erro igual
+      (EER) fica em torno de {{ pct(lb.eer.taxa) }}, no limiar {{ lb.eer.limiar }}.</p>
+  </section>
+  {% endif %}
+{% else %}
+  <section class="card">
+    <div class="empty-state">
+      {{ icone('modelo') }}
+      <strong>{{ 'Ainda sem dados reais coletados' if situacao.total == 0 else 'Modelo ainda não treinado' }}</strong>
+      <span>As métricas, a comparação com a linha de base e com o limiar fixo e os gráficos aparecem aqui depois do primeiro treino.</span>
+    </div>
+  </section>
+{% endif %}
+
+<section class="card">
+  <div class="card-heading">
+    <div>
+      <p class="eyebrow">API /api/prever</p>
+      <h2>Testar uma previsão</h2>
+    </div>
+  </div>
+  <form id="form-previsao" class="form-pilha">
+    <div>
+      <label for="prev-imagem">Foto (o SIGA calcula as características sozinho)</label>
+      <input id="prev-imagem" type="file" accept="image/*">
+    </div>
+    <p class="form-help">Ou, sem foto, digite as características de uma tentativa:</p>
+    <div class="form-previsao">
+      {% for c in caracteristicas %}
+      <div>
+        <label for="c-{{ c }}">{{ descricoes[c] }}</label>
+        <input id="c-{{ c }}" type="number" step="any" name="{{ c }}">
+      </div>
+      {% endfor %}
+    </div>
+    <button type="submit" class="btn-primary">{{ icone('check') }} Prever</button>
+  </form>
+  <div id="resultado-previsao" class="resultado-previsao" aria-live="polite"></div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const form = document.getElementById('form-previsao');
+  const saida = document.getElementById('resultado-previsao');
+
+  function lerArquivo(arquivo) {
+    return new Promise((ok, erro) => {
+      const leitor = new FileReader();
+      leitor.onload = () => ok(leitor.result);
+      leitor.onerror = erro;
+      leitor.readAsDataURL(arquivo);
+    });
+  }
+
+  function linha(rotulo, valor) {
+    const div = document.createElement('div');
+    const a = document.createElement('span'); a.textContent = rotulo;
+    const b = document.createElement('strong'); b.textContent = valor;
+    div.append(a, b);
+    return div;
+  }
+
+  function mostrar(dados) {
+    saida.replaceChildren();
+    const painel = document.createElement('div');
+    if (dados.status !== 'ok') {
+      painel.className = 'status-panel erro';
+      painel.textContent = dados.mensagem || 'Não foi possível prever.';
+      saida.append(painel);
+      return;
+    }
+    const lista = document.createElement('div');
+    lista.className = 'info-list';
+    if (dados.candidato) lista.append(linha('Usuário mais parecido', dados.candidato.nome || '-'));
+    lista.append(linha('Decisão', dados.decisao === 'liberar' ? 'Liberar' : 'Bloquear'));
+    lista.append(linha('Fonte da decisão', dados.fonte === 'modelo' ? 'Modelo treinado' : 'Limiar fixo (sem modelo)'));
+    if (dados.modelo) {
+      lista.append(linha('Probabilidade de ser a pessoa certa', Math.round(100 * dados.modelo.probabilidade_pessoa_certa) + '%'));
+      lista.append(linha('Limiar de probabilidade', dados.modelo.limiar.toFixed(2)));
+    }
+    lista.append(linha('Decisão do limiar fixo ' + dados.limiar_fixo.limiar, dados.limiar_fixo.decisao === 'liberar' ? 'Liberar' : 'Bloquear'));
+    saida.append(lista);
+    const aviso = dados.mensagem || dados.aviso;
+    if (aviso) {
+      const p = document.createElement('p'); p.className = 'form-help'; p.textContent = aviso; saida.append(p);
+    }
+    if (dados.modelo && dados.modelo.principais_variaveis.length) {
+      const t = document.createElement('h3'); t.className = 'mt'; t.textContent = 'O que mais pesou nesta decisão';
+      const pesos = document.createElement('div'); pesos.className = 'info-list';
+      dados.modelo.principais_variaveis.forEach(v => {
+        const efeito = (v.efeito > 0 ? '+' : '') + Math.round(100 * v.efeito) + ' p.p.';
+        pesos.append(linha(v.descricao + ' = ' + Number(v.valor).toFixed(2), efeito + ' (' + v.sentido + ' a chance)'));
+      });
+      saida.append(t, pesos);
+    }
+  }
+
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const corpo = {};
+    const arquivo = document.getElementById('prev-imagem').files[0];
+    if (arquivo) {
+      corpo.imagem = await lerArquivo(arquivo);
+    } else {
+      corpo.caracteristicas = {};
+      form.querySelectorAll('.form-previsao input').forEach(i => {
+        if (i.value !== '') corpo.caracteristicas[i.name] = Number(i.value);
+      });
+    }
+    const r = await fetch("{{ url_for('api_prever') }}", {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': window.SIGA_CSRF },
+      body: JSON.stringify(corpo),
+    });
+    mostrar(await r.json());
+  });
+})();
+</script>
+{% endblock %}

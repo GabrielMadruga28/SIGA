@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="SIGA">
+  <title>SIGA</title>
+  <defs>
+    <linearGradient id="siga-escudo" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2563EB"/>
+      <stop offset="1" stop-color="#1D4ED8"/>
+    </linearGradient>
+  </defs>
+  <!-- escudo -->
+  <path d="M32 4 L54 11.5 V29.5 C54 43.5 44.8 54.2 32 60 C19.2 54.2 10 43.5 10 29.5 V11.5 Z"
+        fill="url(#siga-escudo)"/>
+  <!-- cantos de leitura (enquadramento do rosto) -->
+  <g fill="none" stroke="#93C5FD" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M19 21 V16.5 H23.5"/>
+    <path d="M45 21 V16.5 H40.5"/>
+    <path d="M19 41 V45.5 H23.5"/>
+    <path d="M45 41 V45.5 H40.5"/>
+  </g>
+  <!-- contorno do rosto: cabeça e ombros -->
+  <g fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round">
+    <circle cx="32" cy="26.5" r="6.5"/>
+    <path d="M22.5 42 C23.8 36.6 27.4 34.2 32 34.2 C36.6 34.2 40.2 36.6 41.5 42"/>
+  </g>
+</svg>

@@ -1,24 +1,26 @@
 {% extends "base.html" %}
-{% block title %}Sotrigo | Permissões — {{ sala['nome'] }}{% endblock %}
+{% from "_icones.html" import icone %}
+{% block title %}SIGA | Permissões — {{ sala['nome'] }}{% endblock %}
 
 {% block content %}
 <section class="page-heading">
   <div>
-    <p class="eyebrow">SALA: {{ sala['nome'].upper() }}</p>
-    <h1>Quem pode estar nessa sala</h1>
+    <p class="eyebrow">Sala: {{ sala['nome'] }}</p>
+    <h1>Quem pode estar nesta sala</h1>
     <p class="subtitle">Marque as pessoas autorizadas. Quem não estiver marcado gera um alerta se for identificado aqui.</p>
   </div>
-  <a href="{{ url_for('salas') }}" class="nav-link" style="color:var(--sotrigo-green);">← Voltar pra Salas</a>
+  <a href="{{ url_for('salas') }}" class="back-link">{{ icone('voltar') }} Voltar para Salas</a>
 </section>
 
 <section class="card">
   <form action="{{ url_for('sala_permissoes', sala_id=sala['id']) }}" method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     {% if usuarios %}
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th style="width:50px;">Permitir</th>
+              <th class="col-estreita">Permitir</th>
               <th>Nome</th>
               <th>Código</th>
               <th>Status</th>
@@ -28,17 +30,16 @@
             {% for u in usuarios %}
             <tr>
               <td>
-                <input type="checkbox" name="usuario_id" value="{{ u['id'] }}"
-                       {% if u['permitido'] %}checked{% endif %}
-                       style="width:18px;height:18px;">
+                <input type="checkbox" name="usuario_id" value="{{ u['id'] }}" id="perm-{{ u['id'] }}"
+                       {% if u['permitido'] %}checked{% endif %} aria-label="Permitir {{ u['nome'] }}">
               </td>
-              <td class="name-cell">{{ u['nome'] }}</td>
+              <td class="name-cell"><label for="perm-{{ u['id'] }}" class="check-label">{{ u['nome'] }}</label></td>
               <td><span class="code-chip">{{ u['codigo'] }}</span></td>
               <td>
                 {% if u['ativo'] %}
-                  <span class="result-badge liberado"><span>✓</span> Ativo</span>
+                  <span class="result-badge liberado">{{ icone('check') }} Ativo</span>
                 {% else %}
-                  <span class="result-badge negado"><span>×</span> Inativo</span>
+                  <span class="result-badge negado">{{ icone('x') }} Inativo</span>
                 {% endif %}
               </td>
             </tr>
@@ -46,10 +47,10 @@
           </tbody>
         </table>
       </div>
-      <button type="submit" class="btn-primary" style="margin-top:16px;">Salvar permissões</button>
+      <button type="submit" class="btn-primary mt">{{ icone('check') }} Salvar permissões</button>
     {% else %}
       <div class="empty-state">
-        <div>♙</div>
+        {{ icone('usuarios') }}
         <strong>Nenhum usuário cadastrado ainda</strong>
         <span>Cadastre usuários em "Usuários" antes de definir permissões de sala.</span>
       </div>

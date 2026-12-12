@@ -4,13 +4,14 @@
 {% block content %}
 <section class="page-heading">
   <div>
-    <p class="eyebrow">TRANSPARÊNCIA E PROTEÇÃO DE DADOS</p>
+    <p class="eyebrow">Transparência e proteção de dados</p>
     <h1>Privacidade e LGPD</h1>
     <p class="subtitle">Como o SIGA coleta, usa, guarda e protege os dados pessoais de quem é cadastrado no sistema.</p>
     <div class="badges">
       <span class="badge">Lei nº 13.709/2018 (LGPD)</span>
       <span class="badge">Dados biométricos: dado pessoal sensível</span>
       <span class="badge">Uso acadêmico</span>
+      <span class="badge">Versão {{ politica_versao }}</span>
     </div>
   </div>
 </section>
@@ -23,7 +24,12 @@
       O reconhecimento facial trata dados biométricos, que a LGPD classifica como dados pessoais
       sensíveis (art. 5º, II). Por isso, nenhum rosto deve ser cadastrado no SIGA sem o consentimento
       livre, específico e destacado da própria pessoa (art. 11, I). Quem não concordar não é cadastrado,
-      e isso não pode ser usado contra ela.
+      e isso não pode ser usado contra ela. Para essas pessoas o sistema aceita o acesso por código.
+    </p>
+    <p>
+      O sistema só aceita o cadastro quando o administrador confirma que a pessoa leu esta política e
+      consentiu. A data, a hora e a versão da política aceita ficam registradas. O consentimento pode ser
+      revogado a qualquer momento: nesse caso as fotos e os dados biométricos da pessoa são apagados.
     </p>
   </article>
 
@@ -44,6 +50,8 @@
       <li>Regras de acesso: situação do cadastro (ativo ou inativo), janela de horário permitido e salas autorizadas.</li>
       <li>Registros de uso: data e hora de cada tentativa de acesso, resultado (liberado ou negado), método usado e grau de confiança do reconhecimento.</li>
       <li>Alertas: pessoas identificadas ou não identificadas em salas monitoradas sem permissão.</li>
+      <li>Consentimento: data e hora em que foi dado ou revogado e a versão da política aceita.</li>
+      <li>Avaliações do reconhecimento: em testes feitos com voluntários que consentiram, o sistema guarda apenas números extraídos da foto (distâncias de comparação, tamanho do rosto, nitidez, brilho e contraste), a identidade real informada pelo administrador e as condições de luz e ângulo. A foto da avaliação é descartada logo depois.</li>
       <li>Administradores: nome de usuário e senha, esta guardada apenas como hash.</li>
     </ul>
   </article>
@@ -57,26 +65,42 @@
       para os dados biométricos e a execução das regras de acesso definidas pelo administrador para os
       demais dados.
     </p>
+    <p>
+      As avaliações do reconhecimento servem para medir os erros do sistema e treinar o modelo que ajuda a
+      decidir se o rosto reconhecido é mesmo da pessoa certa. Os relatórios desse modelo mostram só números
+      agregados, sem nomes e sem imagens.
+    </p>
   </article>
 
   <article class="doc-card">
     <h2>Armazenamento e segurança</h2>
     <ul>
-      <li>Os dados ficam no banco local do sistema e na pasta de imagens do servidor onde o SIGA roda. Nada é enviado a serviços de terceiros.</li>
-      <li>Todas as telas de gestão exigem login de administrador.</li>
+      <li>Os dados ficam no banco do sistema e em uma pasta de imagens fora da área pública do servidor. As fotos cadastradas só são exibidas a administradores logados.</li>
+      <li>Ao salvar uma foto, o sistema grava apenas a imagem, sem metadados como a localização registrada pelo celular.</li>
+      <li>A foto enviada na catraca simulada é analisada só na memória do servidor e descartada logo depois do reconhecimento. No histórico fica apenas o resultado.</li>
+      <li>Dos quadros enviados pela câmera de cada sala monitorada, só o mais recente fica na memória do servidor, para a visualização ao vivo: cada quadro novo substitui o anterior, e ele é descartado quando a câmera fica 10 segundos sem enviar imagens. Nenhum vídeo ou quadro é gravado no banco ou em disco.</li>
+      <li>Todas as telas de gestão exigem login de administrador, os formulários têm proteção contra envio forjado (CSRF) e o login é bloqueado temporariamente depois de várias senhas erradas.</li>
       <li>As senhas são armazenadas com hash, nunca em texto aberto.</li>
-      <li>A comunicação usa HTTPS. No ambiente de teste o certificado é autoassinado, e em uso real deve ser trocado por um certificado válido.</li>
-      <li>Os quadros de vídeo das salas monitoradas são mantidos só na memória do servidor, para a visualização ao vivo, e não são gravados no banco.</li>
+      <li>A comunicação usa HTTPS. Rodando no computador, o certificado é autoassinado. Na versão publicada para demonstração, o HTTPS é fornecido pela plataforma de hospedagem, que atua apenas como infraestrutura e não usa os dados para outros fins.</li>
     </ul>
   </article>
 
   <article class="doc-card">
-    <h2>Retenção e anonimização</h2>
+    <h2>Retenção e eliminação</h2>
     <p>
       Os dados são mantidos apenas pelo período de desenvolvimento e avaliação do projeto. Ao fim desse
-      período, ou quando o titular retirar o consentimento, as fotos do rosto e o cadastro são apagados
-      e os registros de acesso que sobrarem são anonimizados, de modo que não seja mais possível ligá-los
-      a uma pessoa.
+      período, ou quando o titular retirar o consentimento, as fotos do rosto e o cadastro são apagados.
+    </p>
+    <p>
+      Quando um usuário é excluído no painel, o sistema apaga na mesma hora as fotos dele do disco, as
+      permissões de sala e o cadastro. Os registros de acesso e alertas antigos continuam existindo só
+      para fins estatísticos e ficam anonimizados: o nome e o código são trocados por "Usuário excluído"
+      e a ligação com o cadastro é removida.
+    </p>
+    <p>
+      Na revogação do consentimento, ou na exclusão do usuário, também são apagadas as avaliações do
+      reconhecimento feitas com o rosto da pessoa. Na versão publicada para demonstração, que usa hospedagem
+      gratuita com disco temporário, os dados podem ser apagados automaticamente a cada reinício do servidor.
     </p>
   </article>
 

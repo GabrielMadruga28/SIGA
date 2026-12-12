@@ -1,0 +1,241 @@
+{% extends "base.html" %}
+{% from "_icones.html" import icone %}
+{% block title %}SIGA | Avaliação do reconhecimento{% endblock %}
+
+{% macro barra(rotulo, valor, meta) -%}
+<div class="progresso-linha">
+  <span>{{ rotulo }}</span>
+  <progress class="progresso {{ 'completo' if valor >= meta }}" value="{{ [valor, meta]|min }}" max="{{ meta }}" aria-label="{{ rotulo }}"></progress>
+  <strong>{{ valor }} / {{ meta }}</strong>
+</div>
+{%- endmacro %}
+
+{% block content %}
+<section class="page-heading">
+  <div>
+    <p class="eyebrow">Coleta com verdade conhecida</p>
+    <h1>Avaliação do reconhecimento</h1>
+    <p class="subtitle">Envie uma foto nova de uma pessoa, diga quem ela realmente é e o SIGA registra se o
+      reconhecimento acertou. Essas tentativas são os dados de treino do modelo supervisionado.</p>
+  </div>
+  <a href="{{ url_for('modelo') }}" class="back-link">{{ icone('modelo') }} Ir para o Modelo</a>
+</section>
+
+<section class="grid-2">
+  <article class="card">
+    <div class="card-heading">
+      <div>
+        <p class="eyebrow">Dados coletados</p>
+        <h2>{{ situacao.total }} tentativa{{ 's' if situacao.total != 1 }} gravada{{ 's' if situacao.total != 1 }}</h2>
+      </div>
+    </div>
+    {% if situacao.total == 0 %}
+    <p class="subtitle mb">Ainda sem dados reais coletados.</p>
+    {% endif %}
+    {{ barra("Pessoa certa (para treinar)", situacao.positivos, situacao.min_treino) }}
+    {{ barra("Outra pessoa (para treinar)", situacao.negativos, situacao.min_treino) }}
+    {{ barra("Pessoa certa (confiável)", situacao.positivos, situacao.min_confiavel) }}
+    {{ barra("Outra pessoa (confiável)", situacao.negativos, situacao.min_confiavel) }}
+    <p class="form-help">
+      "Pessoa certa" = o usuário mais parecido encontrado era mesmo quem estava na foto. "Outra pessoa" = não era
+      (por exemplo, uma pessoa não cadastrada). Com menos de {{ situacao.min_treino }} de cada o modelo não é
+      treinado; com menos de {{ situacao.min_confiavel }} de cada, o resultado é mostrado como preliminar.
+    </p>
+  </article>
+
+  <article class="card">
+    <div class="card-heading">
+      <div>
+        <p class="eyebrow">Última tentativa</p>
+        <h2>Resultado</h2>
+      </div>
+    </div>
+    {% if ultima %}
+      <div class="status-panel {{ 'sucesso' if ultima.acerto else 'erro' }} mb">
+        <div class="big-status-icon">{{ icone('check') if ultima.acerto else icone('x') }}</div>
+        <div>
+          <strong>Limiar {{ limiar }}: {{ 'acertou' if ultima.acerto else 'errou' }}</strong>
+          <p>
+            {% if ultima.aceito and ultima.alvo %}Liberou a pessoa certa.
+            {% elif ultima.aceito %}Liberou como {{ ultima.candidato }}, mas era {{ ultima.real }} (falsa aceitação).
+            {% elif ultima.alvo %}Barrou {{ ultima.real }}, que deveria entrar (falsa rejeição).
+            {% else %}Barrou corretamente.{% endif %}
+          </p>
+        </div>
+      </div>
+      <div class="info-list">
+        <div><span>Pessoa real</span><strong>{{ ultima.real }}</strong></div>
+        <div><span>Mais parecido (LBPH)</span><strong>{{ ultima.candidato }}</strong></div>
+        <div><span>Menor distância</span><strong>{{ '%.1f'|format(ultima.menor_distancia) if ultima.menor_distancia is not none else '-' }}</strong></div>
+        <div><span>Margem até o 2º</span><strong>{{ '%.1f'|format(ultima.margem) if ultima.margem is not none else '-' }}</strong></div>
+        {% if ultima.modelo %}
+        <div><span>Modelo treinado</span><strong>{{ ultima.modelo.decisao }} ({{ (100 * ultima.modelo.probabilidade)|round(0)|int }}%) · {{ 'acertou' if ultima.modelo.acerto else 'errou' }}</strong></div>
+        {% endif %}
+      </div>
+    {% else %}
+      <div class="empty-state">
+        {{ icone('rosto') }}
+        <strong>Nenhuma tentativa nesta sessão</strong>
+        <span>O resultado aparece aqui depois de enviar a primeira foto.</span>
+      </div>
+    {% endif %}
+  </article>
+</section>
+
+<section class="card">
+  <div class="card-heading">
+    <div>
+      <p class="eyebrow">Nova tentativa</p>
+      <h2>Enviar foto com a verdade conhecida</h2>
+    </div>
+  </div>
+  {% if not avaliaveis %}
+    <div class="status-panel aviso">
+      <div class="big-status-icon">{{ icone('alerta') }}</div>
+      <div>
+        <strong>Nenhum usuário com consentimento e fotos</strong>
+        <p>Cadastre pelo menos um usuário (com consentimento) e envie as fotos dele em Usuários antes de avaliar.</p>
+      </div>
+    </div>
+  {% else %}
+  <form method="post" enctype="multipart/form-data" class="form-pilha" id="form-avaliacao">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="imagem_base64" id="imagem_base64">
+    <div>
+      <label for="pessoa_real">Quem realmente está na foto?</label>
+      <select id="pessoa_real" name="pessoa_real" required>
+        <option value="">Escolha…</option>
+        {% for u in avaliaveis %}
+        <option value="{{ u['id'] }}">{{ u['nome'] }} ({{ u['qtd_fotos'] }} foto{{ 's' if u['qtd_fotos'] != 1 }} cadastrada{{ 's' if u['qtd_fotos'] != 1 }})</option>
+        {% endfor %}
+        <option value="nao_cadastrada">Pessoa não cadastrada (voluntária que consentiu, sem cadastro)</option>
+      </select>
+    </div>
+    <div>
+      <label>Iluminação</label>
+      <div class="opcoes-linha">
+        {% for valor, texto in iluminacoes.items() %}
+        <label><input type="radio" name="iluminacao" value="{{ valor }}" required {% if loop.first %}checked{% endif %}> {{ texto }}</label>
+        {% endfor %}
+      </div>
+    </div>
+    <div>
+      <label>Ângulo do rosto</label>
+      <div class="opcoes-linha">
+        {% for valor, texto in angulos.items() %}
+        <label><input type="radio" name="angulo" value="{{ valor }}" required {% if loop.first %}checked{% endif %}> {{ texto }}</label>
+        {% endfor %}
+      </div>
+    </div>
+    <div>
+      <label for="foto">Foto (arquivo ou câmera do celular)</label>
+      <input id="foto" type="file" name="foto" accept="image/*" capture="user">
+    </div>
+    <div class="camera-captura">
+      <div class="actions">
+        <button type="button" class="btn-secondary btn-sm" id="btn-ligar-camera">{{ icone('camera') }} Usar a câmera deste aparelho</button>
+        <button type="button" class="btn-secondary btn-sm oculto" id="btn-capturar">{{ icone('rosto') }} Capturar imagem</button>
+      </div>
+      <video id="video-avaliacao" class="oculto" autoplay playsinline muted></video>
+      <canvas id="canvas-avaliacao" class="oculto"></canvas>
+      <span id="status-camera" class="form-help"></span>
+    </div>
+    <button type="submit" class="btn-primary">{{ icone('check') }} Rodar reconhecimento e gravar</button>
+  </form>
+  <p class="form-help">
+    Use sempre uma foto NOVA, tirada na hora, e não uma das fotos do cadastro. A imagem é analisada na memória e
+    descartada: ficam gravados só os números da tentativa (distâncias, tamanho do rosto, nitidez, brilho,
+    contraste), a verdade informada, a iluminação e o ângulo. Pessoas não cadastradas também precisam consentir
+    antes de serem fotografadas.
+  </p>
+  {% endif %}
+</section>
+
+<section class="card table-card">
+  <div class="card-heading">
+    <div>
+      <p class="eyebrow">Histórico</p>
+      <h2>Últimas tentativas</h2>
+    </div>
+    <span class="table-count">{{ situacao.total }} no total</span>
+  </div>
+  {% if recentes %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Data/Hora</th><th>Pessoa real</th><th>Mais parecido</th><th class="num">Distância</th><th>Condição</th><th>Limiar {{ limiar }}</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for a in recentes %}
+        <tr>
+          <td class="date-cell">{{ a['data_hora'] }}</td>
+          <td class="name-cell">{{ a['nome_real'] or ('Não cadastrada' if not a['pessoa_cadastrada'] else 'Usuário excluído') }}</td>
+          <td>{{ a['nome_candidato'] or '-' }}</td>
+          <td class="num">{{ '%.1f'|format(a['menor_distancia']) if a['menor_distancia'] is not none else '-' }}</td>
+          <td><span class="code-chip">{{ iluminacoes.get(a['iluminacao'], a['iluminacao']) }} · {{ angulos.get(a['angulo'], a['angulo']) }}</span></td>
+          <td>
+            {% if a['acerto_limiar'] %}<span class="result-badge liberado">{{ icone('check') }} acertou</span>
+            {% elif a['aceito_pelo_limiar'] %}<span class="result-badge negado">{{ icone('x') }} falsa aceitação</span>
+            {% else %}<span class="result-badge alerta">{{ icone('x') }} falsa rejeição</span>{% endif %}
+          </td>
+          <td>
+            <form action="{{ url_for('excluir_avaliacao', avaliacao_id=a['id']) }}" method="post" onsubmit="return confirm('Excluir esta tentativa?');">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn-danger btn-sm" aria-label="Excluir tentativa">{{ icone('lixo') }}</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">
+    {{ icone('modelo') }}
+    <strong>Ainda sem dados reais coletados</strong>
+    <span>As tentativas gravadas aparecem aqui.</span>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const ligar = document.getElementById('btn-ligar-camera');
+  if (!ligar) return;
+  const capturar = document.getElementById('btn-capturar');
+  const video = document.getElementById('video-avaliacao');
+  const canvas = document.getElementById('canvas-avaliacao');
+  const campo = document.getElementById('imagem_base64');
+  const status = document.getElementById('status-camera');
+  const arquivo = document.getElementById('foto');
+
+  ligar.addEventListener('click', async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+      video.srcObject = stream;
+      video.classList.remove('oculto');
+      capturar.classList.remove('oculto');
+      ligar.classList.add('oculto');
+      status.textContent = 'Câmera ligada. Enquadre o rosto e clique em Capturar imagem.';
+    } catch (e) {
+      status.textContent = 'Não foi possível abrir a câmera (precisa de HTTPS e permissão): ' + e.message;
+    }
+  });
+
+  capturar.addEventListener('click', () => {
+    if (!video.videoWidth) return;
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext('2d').drawImage(video, 0, 0);
+    campo.value = canvas.toDataURL('image/jpeg', 0.9);
+    arquivo.value = '';
+    canvas.classList.remove('oculto');
+    status.textContent = 'Imagem capturada. Confira quem é a pessoa e clique em Rodar reconhecimento e gravar.';
+  });
+
+  arquivo.addEventListener('change', () => { campo.value = ''; canvas.classList.add('oculto'); });
+})();
+</script>
+{% endblock %}

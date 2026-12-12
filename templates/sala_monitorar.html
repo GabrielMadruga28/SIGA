@@ -1,61 +1,85 @@
 {% extends "base.html" %}
-{% block title %}Sotrigo | Monitorando — {{ sala['nome'] }}{% endblock %}
+{% from "_icones.html" import icone %}
+{% block title %}SIGA | Monitorando: {{ sala['nome'] }}{% endblock %}
 
 {% block content %}
 <section class="page-heading">
   <div>
-    <p class="eyebrow">CÂMERA AO VIVO</p>
+    <p class="eyebrow">Câmera da sala</p>
     <h1>{{ sala['nome'] }}</h1>
-    <p class="subtitle">Aponte a câmera pra entrada da sala. A análise roda automaticamente.</p>
+    <p class="subtitle">Aponte a câmera para a entrada da sala. A análise roda automaticamente.</p>
   </div>
-  <a href="{{ url_for('salas') }}" class="nav-link" style="color:var(--sotrigo-green);">← Voltar pra Salas</a>
+  <a href="{{ url_for('salas') }}" class="back-link">{{ icone('voltar') }} Voltar para Salas</a>
 </section>
 
-<section class="card" style="max-width:640px;margin-left:auto;margin-right:auto;">
-  <div id="status-permissao" class="status-panel" style="margin-bottom:16px;">
-    <div class="big-status-icon">◎</div>
+<section class="card card-estreito monitor" id="painel-monitor"
+         data-url-analise="{{ url_for('sala_analisar_frame', sala_id=sala['id']) }}"
+         data-intervalo-min="{{ intervalo_min_ms }}">
+  <div id="status-permissao" class="status-panel mb">
+    <div class="big-status-icon">{{ icone('camera') }}</div>
     <div>
       <strong>Pedindo acesso à câmera…</strong>
-      <p>O navegador vai pedir permissão. Aceite pra começar o monitoramento.</p>
+      <p>O navegador vai pedir permissão. Aceite para começar o monitoramento.</p>
     </div>
   </div>
 
-  <div style="position:relative;border-radius:12px;overflow:hidden;background:#000;">
-    <video id="video" autoplay playsinline muted style="width:100%;display:block;"></video>
-    <div id="overlay" style="position:absolute;inset:0;display:flex;align-items:flex-end;justify-content:center;pointer-events:none;padding:14px;">
-      <div id="badge-resultado" style="display:none;padding:10px 18px;border-radius:999px;font-weight:800;font-size:0.95rem;box-shadow:0 6px 20px rgba(0,0,0,0.35);"></div>
+  <div class="video-frame">
+    {# o vídeo é mostrado direto pelo navegador, sem passar pelo servidor #}
+    <video id="video" autoplay playsinline muted></video>
+    <div id="indicador" class="indicador" role="status" aria-live="polite">
+      <span class="ponto"></span><span id="indicador-texto">Aguardando câmera</span>
+    </div>
+    <div class="video-overlay">
+      <div id="badge-resultado" class="resultado-badge oculto" role="status" aria-live="polite"></div>
     </div>
   </div>
-  <canvas id="canvas" style="display:none;"></canvas>
+  <canvas id="canvas" class="oculto"></canvas>
 
-  <div style="margin-top:16px;display:flex;align-items:center;justify-content:space-between;">
-    <span id="status-texto" style="color:var(--muted);font-size:0.85rem;">Aguardando câmera…</span>
-    <label style="display:flex;align-items:center;gap:6px;font-size:0.82rem;color:var(--muted);">
-      <input type="checkbox" id="som-alerta" checked style="width:16px;height:16px;">
-      Som no alerta
+  <div class="monitor-rodape">
+    <span id="medidas" class="medidas-ao-vivo">Sem medidas ainda</span>
+    <label class="check-label">
+      <input type="checkbox" id="som-alerta" checked> Som no alerta
     </label>
   </div>
 
   <div class="test-divider"><span>últimas detecções nesta sessão</span></div>
-  <div id="log-deteccoes" style="display:flex;flex-direction:column;gap:6px;max-height:220px;overflow-y:auto;"></div>
+  <div id="log-deteccoes" class="log-list" aria-live="polite"></div>
 
-  <p class="form-help" style="margin-top:14px;text-align:center;">
-    💡 Quer ver essa câmera em outra tela? Abra <strong>Salas → Visualizar</strong> no computador.
+  <p class="form-help">
+    O vídeo aparece aqui direto da câmera. Em segundo plano, o celular envia quadros reduzidos (até 640 pixels de
+    largura) para o servidor analisar: o próximo sai assim que o anterior é respondido, com intervalo mínimo de
+    {{ intervalo_min_ms }} ms. Os quadros são analisados na memória do servidor e não são gravados. Para ver esta
+    câmera no computador, abra <strong>Salas → Visualizar</strong>.
   </p>
 </section>
+{% endblock %}
 
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/envio_adaptativo.js') }}"></script>
 <script>
+const painelMonitor = document.getElementById('painel-monitor');
+const URL_ANALISE = painelMonitor.dataset.urlAnalise;
+// intervalo mínimo entre envios; pode ser trocado na URL: ?intervalo=300
+const INTERVALO_MIN_MS = Number(new URLSearchParams(location.search).get('intervalo'))
+                         || Number(painelMonitor.dataset.intervaloMin) || 400;
+const LARGURA_MAXIMA = 640;
+const QUALIDADE_JPEG = 0.6;
+const TEMPO_LIMITE_MS = 8000;
+
 const video = document.getElementById('video');
 const canvas = document.getElementById('canvas');
 const statusPermissao = document.getElementById('status-permissao');
-const statusTexto = document.getElementById('status-texto');
+const indicador = document.getElementById('indicador');
+const indicadorTexto = document.getElementById('indicador-texto');
+const medidas = document.getElementById('medidas');
 const badge = document.getElementById('badge-resultado');
 const log = document.getElementById('log-deteccoes');
 const somAlerta = document.getElementById('som-alerta');
 
-const INTERVALO_MS = 3000;
-const SALA_ID = {{ sala['id'] }};
-let enviandoQuadro = false;
+function definirIndicador(estado, texto) {
+  indicador.className = 'indicador ' + estado;
+  indicadorTexto.textContent = texto;
+}
 
 function tocarBeep() {
   if (!somAlerta.checked) return;
@@ -72,77 +96,112 @@ function tocarBeep() {
   } catch (e) { /* navegador sem suporte a áudio, ignora */ }
 }
 
-function adicionarLog(texto, cor) {
+function adicionarLog(texto, tipo) {
   const linha = document.createElement('div');
-  linha.style.cssText = `padding:8px 10px;border-radius:8px;font-size:0.8rem;background:${cor}15;color:${cor};border:1px solid ${cor}40;`;
-  const hora = new Date().toLocaleTimeString('pt-BR');
-  linha.textContent = `${hora} — ${texto}`;
+  linha.className = 'log-item ' + tipo;
+  linha.textContent = new Date().toLocaleTimeString('pt-BR') + ': ' + texto;
   log.prepend(linha);
   while (log.children.length > 15) log.removeChild(log.lastChild);
 }
 
-function mostrarBadge(texto, cor) {
+function mostrarBadge(texto, tipo) {
   badge.textContent = texto;
-  badge.style.display = 'block';
-  badge.style.background = cor;
-  badge.style.color = '#fff';
+  badge.className = 'resultado-badge ' + tipo;
   clearTimeout(window._badgeTimeout);
-  window._badgeTimeout = setTimeout(() => { badge.style.display = 'none'; }, 2500);
+  window._badgeTimeout = setTimeout(() => { badge.classList.add('oculto'); }, 1500);
 }
+
+// reduz o quadro para no máximo 640 px de largura e gera um JPEG
+function capturarQuadro() {
+  if (video.videoWidth === 0) return Promise.resolve(null);
+  const escala = Math.min(1, LARGURA_MAXIMA / video.videoWidth);
+  canvas.width = Math.round(video.videoWidth * escala);
+  canvas.height = Math.round(video.videoHeight * escala);
+  canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+  return new Promise(ok => canvas.toBlob(ok, 'image/jpeg', QUALIDADE_JPEG));
+}
+
+async function enviarQuadro(blob, info) {
+  const controle = new AbortController();
+  const limite = setTimeout(() => controle.abort(), TEMPO_LIMITE_MS);
+  const cabecalhos = { 'Content-Type': 'image/jpeg', 'X-CSRFToken': window.SIGA_CSRF };
+  if (info.idaVoltaAnteriorMs !== null) cabecalhos['X-SIGA-Ida-Volta-Ms'] = String(Math.round(info.idaVoltaAnteriorMs));
+  try {
+    const resposta = await fetch(URL_ANALISE, { method: 'POST', headers: cabecalhos, body: blob, signal: controle.signal });
+    if (resposta.status === 401 || resposta.redirected) throw new Error('Sessão expirada: entre de novo.');
+    const dados = await resposta.json();
+    if (!resposta.ok) throw new Error(dados.mensagem || ('Erro ' + resposta.status));
+    return dados;
+  } finally {
+    clearTimeout(limite);
+  }
+}
+
+// médias móveis só para mostrar na tela (nada é guardado)
+const idasVoltas = [];
+const instantes = [];
+function atualizarMedidas(idaVoltaMs) {
+  const agora = performance.now();
+  idasVoltas.push(idaVoltaMs); instantes.push(agora);
+  while (instantes.length && agora - instantes[0] > 10000) { instantes.shift(); idasVoltas.shift(); }
+  const ordenado = [...idasVoltas].sort((a, b) => a - b);
+  const mediana = ordenado[Math.floor(ordenado.length / 2)];
+  const duracao = (instantes[instantes.length - 1] - instantes[0]) / 1000;
+  const qps = instantes.length > 1 && duracao > 0 ? (instantes.length - 1) / duracao : null;
+  medidas.textContent = (qps ? qps.toFixed(1).replace('.', ',') + ' quadros analisados/s · ' : '') +
+                        'quadro até resultado: ' + Math.round(mediana) + ' ms (mediana dos últimos 10 s)';
+}
+
+function tratarResultado(dados, medida) {
+  atualizarMedidas(medida.idaVoltaMs);
+  if (dados.status === 'sem_rosto') {
+    definirIndicador('sem-rosto', 'Sem rosto');
+    return;
+  }
+  if (dados.status !== 'ok') return;
+  definirIndicador('analisando', 'Analisando');
+  if (dados.permitido) {
+    mostrarBadge('✓ ' + dados.nome, 'ok');
+    if (dados.novo_evento) adicionarLog(dados.nome + ': acesso permitido', 'ok');
+  } else {
+    mostrarBadge('⚠ ' + dados.nome, 'alerta');
+    if (dados.novo_evento) {
+      adicionarLog('ALERTA: ' + dados.nome + ' sem permissão nesta sala', 'alerta');
+      tocarBeep();
+    }
+  }
+}
+
+const laco = window.SIGA.criarLacoDeEnvio({
+  capturar: capturarQuadro,
+  enviar: enviarQuadro,
+  intervaloMinimoMs: INTERVALO_MIN_MS,
+  deveEnviar: () => !document.hidden,   // aba escondida: não envia (economiza bateria)
+  aoResultado: tratarResultado,
+  aoErro: (erro, info) => {
+    definirIndicador('sem-sinal', 'Sem sinal');
+    medidas.textContent = (erro.name === 'AbortError' ? 'O servidor demorou para responder.' : erro.message) +
+                          ' Tentando de novo (' + info.falhasSeguidas + ')…';
+  },
+});
 
 async function iniciarCamera() {
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: 'environment' } },
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
       audio: false,
     });
     video.srcObject = stream;
-    statusPermissao.style.display = 'none';
-    statusTexto.textContent = 'Monitorando… analisando a cada 3 segundos.';
-    setInterval(capturarEAnalisar, INTERVALO_MS);
+    statusPermissao.classList.add('oculto');
+    definirIndicador('conectado', 'Conectado');
+    laco.iniciar();
   } catch (erro) {
+    definirIndicador('sem-sinal', 'Sem câmera');
+    statusPermissao.classList.add('erro');
     statusPermissao.querySelector('strong').textContent = 'Não foi possível acessar a câmera';
     statusPermissao.querySelector('p').textContent =
       'Verifique se você permitiu o acesso à câmera e se está acessando por HTTPS. Erro: ' + erro.message;
-    statusPermissao.style.background = 'var(--danger-bg)';
   }
-}
-
-function capturarEAnalisar() {
-  if (enviandoQuadro || video.videoWidth === 0) return;
-  enviandoQuadro = true;
-
-  canvas.width = video.videoWidth;
-  canvas.height = video.videoHeight;
-  canvas.getContext('2d').drawImage(video, 0, 0);
-  const imagemBase64 = canvas.toDataURL('image/jpeg', 0.7);
-
-  fetch(`/salas/${SALA_ID}/analisar_frame`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ imagem: imagemBase64 }),
-  })
-    .then(r => r.json())
-    .then(dados => {
-      if (dados.status === 'sem_rosto') {
-        statusTexto.textContent = 'Monitorando… nenhum rosto no quadro agora.';
-      } else if (dados.status === 'ok') {
-        if (dados.permitido) {
-          statusTexto.textContent = `Última leitura: ${dados.nome} (autorizado)`;
-          mostrarBadge(`✓ ${dados.nome}`, 'var(--success)');
-          if (dados.novo_evento) adicionarLog(`${dados.nome} — acesso permitido`, '#16824e');
-        } else {
-          statusTexto.textContent = `Última leitura: ${dados.nome} (SEM permissão)`;
-          mostrarBadge(`⚠ ${dados.nome}`, 'var(--danger)');
-          if (dados.novo_evento) {
-            adicionarLog(`ALERTA: ${dados.nome} sem permissão nesta sala`, '#c63f3f');
-            tocarBeep();
-          }
-        }
-      }
-    })
-    .catch(() => { statusTexto.textContent = 'Falha ao enviar o quadro pro servidor. Tentando de novo…'; })
-    .finally(() => { enviandoQuadro = false; });
 }
 
 iniciarCamera();

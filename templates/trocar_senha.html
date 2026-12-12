@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% from "_icones.html" import icone %}
+{% block title %}SIGA | Trocar senha{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+  <div>
+    <p class="eyebrow">Conta do administrador</p>
+    <h1>Trocar senha</h1>
+    <p class="subtitle">Usuário conectado: <strong>{{ session.get('admin_usuario') }}</strong></p>
+  </div>
+  <a href="{{ url_for('index') }}" class="back-link">{{ icone('voltar') }} Voltar ao painel</a>
+</section>
+
+<section class="card card-estreito">
+  <form method="post" class="form-pilha">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div>
+      <label for="senha_atual">Senha atual</label>
+      <input id="senha_atual" type="password" name="senha_atual" required autocomplete="current-password">
+    </div>
+    <div>
+      <label for="senha_nova">Nova senha</label>
+      <input id="senha_nova" type="password" name="senha_nova" required minlength="{{ tamanho_minimo }}" autocomplete="new-password">
+    </div>
+    <div>
+      <label for="senha_confirmacao">Confirme a nova senha</label>
+      <input id="senha_confirmacao" type="password" name="senha_confirmacao" required minlength="{{ tamanho_minimo }}" autocomplete="new-password">
+    </div>
+    <button type="submit" class="btn-primary">{{ icone('chave') }} Salvar nova senha</button>
+  </form>
+  <p class="form-help">
+    A senha precisa ter pelo menos {{ tamanho_minimo }} caracteres. Ela é guardada no banco apenas
+    como hash (uma "impressão digital" da senha que não pode ser revertida).
+  </p>
+</section>
+{% endblock %}

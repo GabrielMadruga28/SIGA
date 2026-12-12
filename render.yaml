@@ -1,0 +1,30 @@
+# Configuração de deploy no Render (plano gratuito).
+# O passo a passo está no README, seção "Publicação (deploy)".
+services:
+  - type: web
+    name: siga
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    # 1 worker (1 processo) e 8 threads: o último quadro e o último resultado
+    # de cada sala ficam na memória do processo, e todas as requisições (o
+    # celular enviando, o computador recebendo o fluxo MJPEG e os eventos)
+    # precisam enxergar a mesma memória. Cada tela de visualização aberta
+    # ocupa 2 threads (vídeo + eventos) enquanto estiver aberta.
+    startCommand: gunicorn app:app --workers 1 --threads 8 --timeout 120 --bind 0.0.0.0:$PORT
+    healthCheckPath: /saude
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.14.6"
+      - key: SECRET_KEY
+        generateValue: true        # o Render gera uma chave aleatória
+      - key: SIGA_ADMIN_SENHA
+        sync: false                # você digita a senha inicial do admin no painel do Render
+      - key: SIGA_ATRAS_DE_PROXY
+        value: "1"
+      - key: SIGA_HOSPEDADO
+        value: "1"
+      - key: SIGA_HTTPS_LOCAL
+        value: "0"
+      - key: SIGA_COOKIE_SEGURO
+        value: "1"
